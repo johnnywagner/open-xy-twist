@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "twist",
+  "name": "Twist",
+  "parameters": [
+    {
+      "id": "tone",
+      "label": "tone",
+      "default": 0.509995,
+      "mapping": {
+        "kind": "linear",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "display": "percent"
+    },
+    {
+      "id": "pinch",
+      "label": "pinch",
+      "default": 0.0,
+      "mapping": {
+        "kind": "linear",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "display": "percent"
+    },
+    {
+      "id": "res",
+      "label": "res",
+      "default": 0.0,
+      "mapping": {
+        "kind": "linear",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "display": "percent"
+    },
+    {
+      "id": "drive",
+      "label": "drive",
+      "default": 0.0,
+      "mapping": {
+        "kind": "linear",
+        "minimum": 0,
+        "maximum": 1
+      },
+      "display": "percent"
+    }
+  ],
+  "presets": {},
+  "resources": {
+    "voiceBytes": 524,
+    "voiceAlignment": 4,
+    "voiceCapacity": 8,
+    "sharedBytes": 0,
+    "outputPeakQ31": 2147483647,
+    "display": {
+      "stateBytes": 416,
+      "stateAlignment": 8,
+      "paths": 0,
+      "points": 0,
+      "nodes": 180,
+      "texts": 0,
+      "palette": 4
+    }
+  }
+}
