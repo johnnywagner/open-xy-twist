@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "sdk": "1.25",
+  "sdk": "^2.0",
   "kind": "synth",
   "description": "A saw through a resonant filter that opens and shuts every cycle: a vocal squelch on a steady note.",
   "presetDefaults": {

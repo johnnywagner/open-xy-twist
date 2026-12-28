@@ -31,22 +31,31 @@ typedef struct {
     u16 kicked[KICKS];       // tiles a note turned
     u32 seed;
     u8 ready;
-} additive_state;
+} twist_state;
 
-// the guide kit's cell_random(i, j, 7): a fixed number in 0..65535 for a tile
-static u32 cell_random(u32 i, u32 j) {
-    u32 x = 0;
-    const u32 key[3] = {i, j, 7};
-    for (u32 k = 0; k < 3; k++) x = x * 1103515245u + key[k] * 2654435761u + 12345u;
-    x ^= x >> 13;
-    x *= 0x5bd1e995u;
-    x ^= x >> 15;
-    return x & 0xffffu;
-}
+// The guide kit's cell_random(i, j, 7) is fixed for each tile. Build its
+// 20 x 9 table at compile time in both the C preview and the C++ machine.
+#define TILE_STEP(x, k) ((x) * 1103515245u + (k) * 2654435761u + 12345u)
+#define TILE_MIX(x) (((x) ^ ((x) >> 13)) * 0x5bd1e995u)
+#define TILE_LOW(x) ((u16)((x) ^ ((x) >> 15)))
+#define TILE_AT(i, j) TILE_LOW(TILE_MIX(TILE_STEP(TILE_STEP(TILE_STEP(0u, i), j), 7)))
+#define TILE_FIVE(i, j) TILE_AT(i, j), TILE_AT(i+1, j), TILE_AT(i+2, j), TILE_AT(i+3, j), TILE_AT(i+4, j)
+#define TILE_ROW(j) TILE_FIVE(0, j), TILE_FIVE(5, j), TILE_FIVE(10, j), TILE_FIVE(15, j)
+static const u16 threshold[TILES] = {
+    TILE_ROW(0), TILE_ROW(1), TILE_ROW(2), TILE_ROW(3), TILE_ROW(4),
+    TILE_ROW(5), TILE_ROW(6), TILE_ROW(7), TILE_ROW(8)
+};
+#undef TILE_ROW
+#undef TILE_FIVE
+#undef TILE_AT
+#undef TILE_LOW
+#undef TILE_MIX
+#undef TILE_STEP
 
 static void art(xyd_art *a) {
     float p[8 * ARC];
     art_begin(a, 0, 0, TILES, 4);
+    sc_panel(a, 1);
     static const u32 code[4] = {G_32, G_4B, G_96, G_CD};
     for (u32 t = 0; t < TILES; t++) {
         const u32 i = t % COLS, q = i * 4 / COLS;
@@ -65,32 +74,35 @@ static void art(xyd_art *a) {
     }
     for (u32 q = 0; q < 4; q++) art_palette(a, q, code[q], code[q], 0);
 }
-static void reset(void *s) { additive_state *b = (additive_state *)s; b->life.ready = 0; xyd_notes_reset(&b->life.notes); b->ready = 0; }
+static void reset(void *s) { twist_state *b = (twist_state *)s; b->life.ready = 0; xyd_notes_reset(&b->life.notes); b->ready = 0; }
 
 static void display(void *sv, const xyd_input *in, xyd_frame *f) {
-    additive_state *s = (additive_state *)sv;
+    twist_state *s = (twist_state *)sv;
     const sc_note n = sc_life_update(&s->life, in, 40);
-    sc_header_values(f, in);   // the header shows each knob 00..99, as stock synths do
+    static const char *const titles[4] = {"tone", "pinch", "res", "drive"};
+    sc_own_header(f, in, titles);   // the header shows each knob 00..99, as stock synths do
     const int first = !s->ready;   // the page just opened (reset clears ready): show the knobs as they are now
     if (first) { s->ready = 1; s->seed = 1; for (u32 k = 0; k < KICKS; k++) s->kicked[k] = 0xffff; }
     // a note: a few tiles turn for a moment (0.35 s)
     if (n.fresh && !in->reduced_motion)
         for (u32 k = 0; k < KICKS; k++) { s->seed = s->seed * 1103515245u + 12345u; s->kicked[k] = (u16)((s->seed >> 16) % TILES); }
     const int kicking = s->life.since < 360 && !in->reduced_motion;
+    u32 knob[4];
+    for (u32 q = 0; q < 4; ++q) knob[q] = (u32)xyd_amount(in->parameters[q]) << 6;
     for (u32 t = 0, i = 0, j = 0; t < TILES; t++, i = i + 1 < COLS ? i + 1 : 0, j += i == 0) {   // i, j: t's column, row
         const u32 q = (i * 205) >> 10;     // i * 4 / COLS (COLS 20) without a divide
-        const u32 knob = (u32)xyd_amount(in->parameters[q]) << 6;       // 0 .. 65472
-        int flip = cell_random(i, j) < knob;
+        int flip = threshold[t] < knob[q];
         if (kicking) for (u32 k = 0; k < KICKS; k++) if (s->kicked[k] == t) flip = !flip;
-        i32 a = s->angle[t];
-        if (first || in->reduced_motion) a = flip ? 900 : 0;
-        else xyd_ease(&a, flip ? 900 : 0, in, 260);
+        const i32 target = flip ? 900 : 0;
+        i32 a = first ? target : s->angle[t];
+        if (a != target) xyd_ease(&a, target, in, 260);
         s->angle[t] = (i16)a;
         const i32 x = (X0 + (i32)i * T + T / 2) << 10, y = (Y0 + (i32)j * T + T / 2) << 10;
         xyd_place(f, t, x, y, XYD_UNIT, q, XYD_KEEP);   // the artwork's own fill, never repainted
-        if (a) xyd_turn(f, t, xyd_rotation(a));
+        static const xyd_turn_t quarter = {0, XYD_UNIT};
+        if (a) xyd_turn(f, t, a == 900 ? quarter : xyd_rotation(a));
     }
 }
 
-typedef additive_state sc_state;   // the screen's state by one name, so a machine can check it fits its DisplayState
-const xyd_screen screen_twist = {"twist", {"tone", "pinch", "res", "drive"}, sizeof(additive_state), art, reset, display};
+typedef twist_state sc_state;   // the screen's state by one name, so a machine can check it fits its DisplayState
+const xyd_screen screen_twist = {"twist", {"tone", "pinch", "res", "drive"}, sizeof(twist_state), art, reset, display};

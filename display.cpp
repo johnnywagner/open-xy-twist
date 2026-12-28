@@ -10,5 +10,8 @@ static_assert(sizeof(twist::screen::sc_state) <= sizeof(twist::DisplayState) &&
 
 namespace twist {
 inline void display_reset(DisplayState& state) { screen::reset(&state); }
-inline void display(DisplayState& state, const opxy::draw::Input& input, Frame& frame) { screen::display(&state, &input, &frame); }
+inline void display(DisplayState& state, const opxy::SynthScreenInput& input, Frame& frame) {
+    const screen::xyd_input snapshot(input);
+    screen::display(&state, &snapshot, &frame);
+}
 }

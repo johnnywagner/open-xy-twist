@@ -14,7 +14,7 @@ static inline q31 fm_nf(u32 inc) {
 #define L2_NYQ Q16(30.728)                    // log2 of ~18.3 kHz as a phase increment, Q16
 #define NYQ_CAP 0x6a000000u             // ~18.3 kHz as a phase increment
 #define HALF_CAP 0x3a000000u            // ~10 kHz: the half rate's top (resonator)
-#define ADDITIVE_CAP 0x33ac0000u  // ~8.9 kHz: additive's, two semitones under (additive_set)
+#define ADDITIVE_CAP 0x67580000u  // ~17.8 kHz: additive's, two semitones under ~20 kHz (additive_set)
 
 static void zero(void *p, int bytes) {
     u32 *w = (u32 *)p;
@@ -377,7 +377,7 @@ SYN_API void syn_start(Voice *v, i32 engine, i32 note_q8, q31 velocity, u32 seed
 // KNOB_SLOW) go a tenth of the way (13.8 ms, stock Hardsync's). It takes the word at once on a note's first block, and once within 1/1024 of it, so a
 // held knob is exactly the host's (and the engines' change detectors rest). The stepped knobs take it as it is, as stock's do:
 // resonator's body, barcode's ratio and color, ether's light, gem's cut. Additive's are all left as they are: it takes its
-// knobs once a table round (99 ms) and crossfades.
+// knobs once a table round (49 ms) and crossfades.
 #define KNOB_SMOOTH 0xefd60eu                                 // four bits an engine, resonator's the lowest: 0xe 0x0 0x6 0xd 0xf 0xe
 #define KNOB_SLOW 0x040600u                                   // of those, the slow ones: barcode 0x6, twist 0x4
 SYN_API void syn_render(Voice *v, const q31 *params, q31 *out) {
@@ -393,19 +393,21 @@ SYN_API void syn_render(Voice *v, const q31 *params, q31 *out) {
 }
 
 SYN_API i32 syn_voice_size(void) { return (i32)sizeof(Voice); }
-// log2 of x > 0, Q16: the top bit by a binary search, then the place in EXP2T (2^(i/256), Q30) by another, and a straight
-// line inside that 1/256 octave (good to a unit of Q16).
+// log2 of x > 0, Q16. Normalize the unsigned increment, then find its place in EXP2T
+// (2^(i/256), Q30) and interpolate within that 1/256 octave.
 static i32 log2_q16(u32 x) {
-    i32 e = 31;
-    if (!(x >> 16)) { x <<= 16; e -= 16; }
-    if (!(x >> 24)) { x <<= 8; e -= 8; }
-    if (!(x >> 28)) { x <<= 4; e -= 4; }
-    if (!(x >> 30)) { x <<= 2; e -= 2; }
-    if (!(x >> 31)) { x <<= 1; e -= 1; }
-    const u32 m = x >> 1;                                     // 1.0 .. 2.0 in Q30, as EXP2T
-    u32 i = 0;
-    for (u32 step = 128; step; step >>= 1)
-        if (EXP2T[i + step] <= m) i += step;
+    const i32 shift = x >> 31 ? 0 : norm_pos((q31)x) + 1;
+    const i32 e = 31 - shift;
+    const u32 m = (x << shift) >> 1;
+    // The eight fixed steps let Blackfin use constant offsets on changing pitches.
+    u32 i = EXP2T[128] <= m ? 128 : 0;
+    if (EXP2T[i + 64] <= m) i += 64;
+    if (EXP2T[i + 32] <= m) i += 32;
+    if (EXP2T[i + 16] <= m) i += 16;
+    if (EXP2T[i +  8] <= m) i +=  8;
+    if (EXP2T[i +  4] <= m) i +=  4;
+    if (EXP2T[i +  2] <= m) i +=  2;
+    if (EXP2T[i +  1] <= m) i +=  1;
     const u32 a = EXP2T[i], b = EXP2T[i + 1];
     return (e << 16) + (i32)(i << 8) + (i32)(((m - a) << 8) / (b - a));
 }
