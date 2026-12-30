@@ -85,6 +85,8 @@ static void display(void *sv, const xyd_input *in, xyd_frame *f) {
     const int first = !s->ready;   // the page just opened (reset clears ready): show the knobs as they are now
     // Enter 80 ticks into the 384-tick wave, with the first pairs already
     // turning. Only the display pose advances. Keep note and knob clocks live.
+    // Include the frame that removes the last entrance offset.
+    const int refresh = first || s->entrance;
     const i32 left = sc_entrance(&s->entrance, in, first, 384 - 80);
     // Keep the original spacing between columns and the same turning speed.
     const i32 wave = left ? (left * 29 + 12) / 24 : 0;
@@ -93,15 +95,22 @@ static void display(void *sv, const xyd_input *in, xyd_frame *f) {
     if (n.fresh && !in->reduced_motion)
         for (u32 k = 0; k < KICKS; k++) { s->seed = s->seed * 1103515245u + 12345u; s->kicked[k] = (u16)((s->seed >> 16) % TILES); }
     const int kicking = s->life.since < 360 && !in->reduced_motion;
+    // A repeated pick cancels the earlier turn, just as two flips do.
+    u32 flip_mask[(TILES + 31) / 32] = {};
+    if (kicking) for (u32 k = 0; k < KICKS; ++k) {
+        const u32 t = s->kicked[k];
+        if (t < TILES) flip_mask[t >> 5] ^= 1u << (t & 31);
+    }
     u32 knob[4];
     for (u32 q = 0; q < 4; ++q) knob[q] = (u32)xyd_amount(in->parameters[q]) << 6;
     for (u32 t = 0, i = 0, j = 0; t < TILES; t++, i = i + 1 < COLS ? i + 1 : 0, j += i == 0) {   // i, j: t's column, row
         const u32 q = (i * 205) >> 10;     // i * 4 / COLS (COLS 20) without a divide
         int flip = threshold[t] < knob[q];
-        if (kicking) for (u32 k = 0; k < KICKS; k++) if (s->kicked[k] == t) flip = !flip;
+        flip ^= (flip_mask[t >> 5] >> (t & 31)) & 1;
         const i32 target = flip ? 900 : 0;
         i32 a = first ? target : s->angle[t];
         if (a != target) xyd_ease(&a, target, in, 260);
+        if (!refresh && s->angle[t] == a) continue;
         s->angle[t] = (i16)a;
         const i32 x = (X0 + (i32)i * T + T / 2) << 10, y = (Y0 + (i32)j * T + T / 2) << 10;
         // Unwind two tiles per column, left to right. Offset only the pose,

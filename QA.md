@@ -33,6 +33,9 @@ Note the SDK commit and firmware each full pass used.
 - [ ] The header stays still. Notes and knob turns work during it and do not
       restart it. With reduced motion enabled, the finished pose appears immediately.
 
+- [ ] Play notes during the entrance and turn each knob while tiles are moving. Retrigger quickly,
+      then wait for the turns to finish. Check that no tiles jump, stick or keep an entrance offset.
+
 - [ ] Switch between Prism and this page. Compare the label and digit baselines at 00, 09, 10 and 99.
       Check for clipping at the bottom of the bar and for duplicate text.
 - [ ] Open an older project with this synth. Confirm all four values, locks and the init preset before saving a copy.
