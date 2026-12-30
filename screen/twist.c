@@ -31,6 +31,7 @@ typedef struct {
     u16 kicked[KICKS];       // tiles a note turned
     u32 seed;
     u8 ready;
+    u16 entrance;
 } twist_state;
 
 // The guide kit's cell_random(i, j, 7) is fixed for each tile. Build its
@@ -82,6 +83,11 @@ static void display(void *sv, const xyd_input *in, xyd_frame *f) {
     static const char *const titles[4] = {"tone", "pinch", "res", "drive"};
     sc_own_header(f, in, titles);   // the header shows each knob 00..99, as stock synths do
     const int first = !s->ready;   // the page just opened (reset clears ready): show the knobs as they are now
+    // Enter 80 ticks into the 384-tick wave, with the first pairs already
+    // turning. Only the display pose advances. Keep note and knob clocks live.
+    const i32 left = sc_entrance(&s->entrance, in, first, 384 - 80);
+    // Keep the original spacing between columns and the same turning speed.
+    const i32 wave = left ? (left * 29 + 12) / 24 : 0;
     if (first) { s->ready = 1; s->seed = 1; for (u32 k = 0; k < KICKS; k++) s->kicked[k] = 0xffff; }
     // a note: a few tiles turn for a moment (0.35 s)
     if (n.fresh && !in->reduced_motion)
@@ -98,6 +104,18 @@ static void display(void *sv, const xyd_input *in, xyd_frame *f) {
         if (a != target) xyd_ease(&a, target, in, 260);
         s->angle[t] = (i16)a;
         const i32 x = (X0 + (i32)i * T + T / 2) << 10, y = (Y0 + (i32)j * T + T / 2) << 10;
+        // Unwind two tiles per column, left to right. Offset only the pose,
+        // so turns from the knobs and note kicks carry on underneath.
+        if (left) {
+            const u32 row = (i * 3 + (i >> 1)) & 7u;
+            if (j == row || j == ((row + 5) & 7u)) {
+                const i32 delay = (i32)i * 16;
+                // 6554 / 1024 maps the 160-tick turn to Q10 without a divide.
+                const i32 amount = sc_smooth(((wave + delay - 304) * 6554) >> 10);
+                const i32 turn = (900 * amount + 512) >> 10;
+                a += j == row ? turn : -turn;
+            }
+        }
         xyd_place(f, t, x, y, XYD_UNIT, q, XYD_KEEP);   // the artwork's own fill, never repainted
         static const xyd_turn_t quarter = {0, XYD_UNIT};
         if (a) xyd_turn(f, t, a == 900 ? quarter : xyd_rotation(a));
