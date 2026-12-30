@@ -377,7 +377,7 @@ SYN_API void syn_start(Voice *v, i32 engine, i32 note_q8, q31 velocity, u32 seed
 // KNOB_SLOW) go a tenth of the way (13.8 ms, stock Hardsync's). It takes the word at once on a note's first block, and once within 1/1024 of it, so a
 // held knob is exactly the host's (and the engines' change detectors rest). The stepped knobs take it as it is, as stock's do:
 // resonator's body, barcode's ratio and color, ether's light, gem's cut. Additive's are all left as they are: it takes its
-// knobs once a table round (49 ms) and crossfades.
+// knobs once per table build and crossfades.
 #define KNOB_SMOOTH 0xefd60eu                                 // four bits an engine, resonator's the lowest: 0xe 0x0 0x6 0xd 0xf 0xe
 #define KNOB_SLOW 0x040600u                                   // of those, the slow ones: barcode 0x6, twist 0x4
 SYN_API void syn_render(Voice *v, const q31 *params, q31 *out) {
